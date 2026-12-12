@@ -31,6 +31,18 @@ Piper의 en_US-lessac-low.onnx와 en_US-lessac-low.onnx.json을 models 폴더에
 
 ## Render
 
+[배포된 사진 처리 실험실](https://hujinjun7-wp-week6.onrender.com/)
+
+공개 서비스에 960×600 샘플을 올려 흑백, 흐림, 윤곽선의 결과와 PNG 다운로드 링크를 확인했습니다.
+
+| 처리 | 계산 시간 | 서버 처리 시간 | 브라우저 왕복 |
+| --- | ---: | ---: | ---: |
+| 흑백 | 1.57 ms | 12.46 ms | 413.8 ms |
+| 흐림, 커널 9 | 1.51 ms | 23.28 ms | 638.8 ms |
+| 윤곽선 | 1.45 ms | 21.39 ms | 186.1 ms |
+
+각 값은 배포된 서비스에서 한 번 실행한 브라우저 측정 기록입니다.
+
 - Root Directory는 week6입니다.
 - Build Command는 pip install -r requirements.txt 입니다.
 - Start Command는 gunicorn app:app --bind 0.0.0.0:$PORT --timeout 120 입니다.
