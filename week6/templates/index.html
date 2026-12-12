@@ -1,0 +1,141 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>게스트 안내 실험실</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#edf2fa;color:#182640;font:1rem/1.6 system-ui,sans-serif}
+main{max-width:62rem;margin:auto;padding:clamp(1rem,5vw,3rem)}section{margin:1rem 0;padding:1.4rem;background:white;border:1px solid #b1bfce;border-radius:.8rem}
+form,label{display:grid;gap:.45rem}form{max-width:33rem}button,input,select,textarea{font:inherit;padding:.45rem}
+button{color:white;background:#243d72;border:0;border-radius:.35rem;cursor:pointer}button:disabled{opacity:.5}
+.photos{display:grid;grid-template-columns:repeat(auto-fit,minmax(13rem,1fr));gap:1rem}
+figure{margin:1rem 0}img,canvas,audio{max-width:100%}canvas{width:100%;border:1px solid #b1bfce}a{color:#243d72}
+</style>
+<main>
+  <h1>게스트 안내 실험실</h1>
+  <section>
+    <h2>안내 사진 처리</h2>
+    <form id="photo" action="api/process" method="post" enctype="multipart/form-data">
+      <label>JPEG 또는 PNG 사진 <input type="file" name="image" accept="image/jpeg,image/png" required></label>
+      <label>처리 방법 <select name="operation">
+        <option value="gray">흑백</option><option value="blur">가우시안 흐림</option><option value="edge">윤곽선</option>
+      </select></label>
+      <label>흐림 커널 <input name="kernel" type="number" min="3" max="31" step="2" value="9"></label>
+      <button type="submit">이 화면에서 결과 보기</button>
+      <button type="submit" id="normal">일반 form으로 PNG 열기</button>
+    </form>
+    <p id="photo-status" role="status"></p>
+    <div class="photos" id="photos" hidden>
+      <figure><figcaption>원본</figcaption><img id="original" alt="업로드한 원본"></figure>
+      <figure><figcaption>결과</figcaption><img id="processed" alt="서버에서 처리한 결과"><br><a id="png" download="photo.png">PNG 받기</a></figure>
+    </div>
+  </section>
+  <section>
+    <h2>영어 안내 음성</h2>
+    {% if tts %}
+    <form id="speech">
+      <label>안내 상황 <select id="preset">
+        <option>Welcome to the study room. Please sign in at the desk.</option>
+        <option>The group session starts in ten minutes. Please take a seat.</option>
+        <option>Please return any borrowed materials before you leave.</option>
+      </select></label>
+      <label>안내 문장 <textarea id="script" maxlength="300" rows="3" required></textarea></label>
+      <button>음성 생성</button>
+    </form>
+    <p id="speech-status" role="status"></p>
+    <div id="speech-output" hidden>
+      <canvas id="wave" width="720" height="128" aria-label="생성된 음성 파형"></canvas><br>
+      <audio id="audio" controls></audio><br><a id="wav" download="guide.wav">WAV 받기</a>
+    </div>
+    {% else %}
+    <p>음성 실험은 Piper 모델을 설치한 로컬 서버에서 실행합니다.</p>
+    {% endif %}
+  </section>
+</main>
+<script>
+'use strict';
+const get = id => document.getElementById(id);
+const photo = get('photo');
+let photoUrls = [];
+photo.addEventListener('submit', async event => {
+  if (event.submitter === get('normal')) return;
+  event.preventDefault();
+  const data = new FormData(photo);
+  const buttons = [...photo.querySelectorAll('button')];
+  buttons.forEach(button => { button.disabled = true; });
+  get('photo-status').textContent = '서버에서 처리 중입니다…';
+  const start = performance.now();
+  try {
+    const response = await fetch(photo.action, { method: 'POST', body: data });
+    if (!response.ok) throw new Error((await response.json()).error);
+    const blob = await response.blob();
+    const elapsed = performance.now() - start;
+    photoUrls.forEach(url => URL.revokeObjectURL(url));
+    photoUrls = [URL.createObjectURL(data.get('image')), URL.createObjectURL(blob)];
+    get('original').src = photoUrls[0];
+    get('processed').src = get('png').href = photoUrls[1];
+    get('photos').hidden = false;
+    get('photo-status').textContent = [
+      response.headers.get('X-Image-Size'),
+      '계산 ' + response.headers.get('X-Compute-Ms') + ' ms',
+      '서버 ' + response.headers.get('X-Processing-Ms') + ' ms',
+      '왕복 ' + elapsed.toFixed(1) + ' ms'
+    ].join(' · ');
+  } catch (error) {
+    get('photos').hidden = true;
+    get('photo-status').textContent = error.message;
+  } finally {
+    buttons.forEach(button => { button.disabled = false; });
+  }
+});
+const speech = get('speech');
+if (speech) {
+  const preset = get('preset');
+  const input = get('script');
+  const submit = speech.querySelector('button');
+  const canvas = get('wave');
+  let audioUrl;
+  input.value = preset.value;
+  preset.addEventListener('change', () => { input.value = preset.value; });
+  speech.addEventListener('submit', async event => {
+    event.preventDefault();
+    submit.disabled = true;
+    get('speech-status').textContent = '음성을 생성 중입니다…';
+    try {
+      const response = await fetch('api/tts', {method: 'POST', headers: {'Content-Type': 'application/json'},
+        body: JSON.stringify({text: input.value})});
+      if (!response.ok) throw new Error((await response.json()).error);
+      const bytes = await response.arrayBuffer();
+      const context = new AudioContext();
+      let decoded;
+      try { decoded = await context.decodeAudioData(bytes.slice(0)); }
+      finally { await context.close(); }
+      const samples = decoded.getChannelData(0);
+      const ctx = canvas.getContext('2d');
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.strokeStyle = '#243d72';
+      ctx.beginPath();
+      for (let x = 0; x < canvas.width; x++) {
+        const first = Math.floor(x * samples.length / canvas.width);
+        const end = Math.floor((x + 1) * samples.length / canvas.width);
+        let peak = 0;
+        for (let i = first; i < end; i++) peak = Math.max(peak, Math.abs(samples[i]));
+        ctx.moveTo(x, canvas.height * (0.5 - peak * 0.48));
+        ctx.lineTo(x, canvas.height * (0.5 + peak * 0.48));
+      }
+      ctx.stroke();
+      if (audioUrl) URL.revokeObjectURL(audioUrl);
+      audioUrl = URL.createObjectURL(new Blob([bytes], {type: 'audio/wav'}));
+      get('audio').src = get('wav').href = audioUrl;
+      get('speech-output').hidden = false;
+      get('speech-status').textContent = '생성 ' + response.headers.get('X-Synthesis-Ms') + ' ms · '
+        + decoded.duration.toFixed(2) + '초 · ' + (bytes.byteLength / 1024).toFixed(1) + ' KiB';
+    } catch (error) {
+      get('speech-output').hidden = true;
+      get('speech-status').textContent = error.message;
+    } finally {
+      submit.disabled = false;
+    }
+  });
+}
+</script>
