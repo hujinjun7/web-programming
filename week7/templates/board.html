@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="ko">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>스터디 자료 교환소</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f4f0fb;color:#30283e;font:1rem/1.6 system-ui,sans-serif}
+header{background:#473563;color:white}nav,main{max-width:50rem;margin:auto;padding:1rem}
+nav{display:flex;gap:.9rem;align-items:center;flex-wrap:wrap}nav a{color:white}
+h1{font-size:clamp(1.8rem,6vw,3rem);line-height:1.18}section,article{padding:1.2rem;background:white;border:1px solid #c8bbdc;border-radius:.7rem;margin-top:1rem;overflow-wrap:anywhere}
+label,input,textarea,select,button{font:inherit}input,textarea,select,button{padding:.35rem .6rem;max-width:100%}
+textarea{width:100%}form.inline{display:inline}button{cursor:pointer;color:#371e5a;background:#eee6fa;border:1px solid #9279b0;border-radius:.4rem}
+small{color:#62566f}.auth{max-width:24rem}.auth label{display:grid;margin:.6rem 0}article p{white-space:pre-wrap}
+</style>
+{% macro csrf() %}<input type="hidden" name="csrf" value="{{ session.csrf }}">{% endmacro %}
+<header>
+  <nav aria-label="주 메뉴">
+    <a href="{{ url_for('index') }}">자료 교환소</a>
+    {% if g.user %}
+      <span>{{ g.user.name }} 님</span>
+      {% if g.user.admin %}<a href="{{ url_for('admin') }}">관리 화면</a>{% endif %}
+      <form class="inline" action="{{ url_for('logout') }}" method="post">{{ csrf() }}<button>로그아웃</button></form>
+    {% else %}
+      <a href="/login">로그인</a><a href="/register">회원가입</a>
+    {% endif %}
+  </nav>
+</header>
+<main>
+  {% for message in get_flashed_messages() %}<p role="status">{{ message }}</p>{% endfor %}
+  {% if page == 'feed' %}
+  <h1>스터디 자료 교환소</h1>
+  <p>함께 읽을 공개 자료나 공부 팁을 한 줄로 추천해 주세요.</p>
+  {% if g.user %}
+    <form action="{{ url_for('publish') }}" method="post">
+      {{ csrf() }}
+      <label for="body">추천할 자료 또는 팁</label><br>
+      <textarea id="body" name="body" rows="3" maxlength="300" required></textarea><br>
+      <button>글 올리기</button>
+    </form>
+  {% else %}
+    <p>추천 글을 올리려면 <a href="/login">로그인</a>해 주세요.</p>
+  {% endif %}
+  <h2>최근 추천</h2>
+  {% for post in posts %}
+    <article>
+      <small>{{ post.name }} · {{ post.created_at }} UTC</small>
+      <p>{{ post.body }}</p>
+      {% if g.user and g.user.id == post.author_id %}
+        <form method="post" action="{{ url_for('delete', post_id=post.id) }}">
+          {{ csrf() }}<button>내 글 삭제</button>
+        </form>
+      {% elif g.user %}
+        <details><summary>신고</summary>
+          <form method="post" action="{{ url_for('report', post_id=post.id) }}">
+            {{ csrf() }}<label>이유 <input name="reason" maxlength="100" required></label> <button>신고 전송</button>
+          </form>
+        </details>
+      {% endif %}
+    </article>
+  {% else %}<p>아직 등록된 글이 없습니다.</p>{% endfor %}
+  {% elif page == 'login' or page == 'register' %}
+  <h1>{{ '회원가입' if page == 'register' else '로그인' }}</h1>
+  <form class="auth" method="post">
+    {{ csrf() }}<label>아이디 <input name="name" minlength="3" maxlength="20" autocomplete="username" required></label>
+    <label>비밀번호 <input name="password" type="password" minlength="8" maxlength="128"
+      autocomplete="{{ 'new-password' if page == 'register' else 'current-password' }}" required></label>
+    <button>{{ '가입하기' if page == 'register' else '로그인' }}</button>
+  </form>
+  {% else %}
+  <h1>신고 및 계정 관리</h1>
+  <section>
+    <h2>신고 내역</h2>
+    <form method="get">
+      <label>검색 <input name="q" value="{{ query }}" maxlength="80"></label>
+      <label>상태 <select name="status">
+        {% for value,label in [('all','전체'),('open','미처리'),('closed','처리 완료')] %}
+          <option value="{{ value }}" {% if status == value %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select></label>
+      <button>검색</button>
+    </form>
+    {% for report in reports %}
+      <article><small>작성 {{ report.author }} · 신고 {{ report.reporter }}</small>
+        <p>{{ report.body }}</p><p>신고 사유 {{ report.reason }}</p>
+        {% if report.closed %}<p>{{ '글 숨김' if report.hidden else '처리 완료' }}</p>
+        {% else %}
+          <form action="{{ url_for('resolve', report_id=report.id) }}" method="post">
+            {{ csrf() }}<button name="action" value="close">신고 닫기</button>
+            <button name="action" value="hide">글 숨기기</button>
+          </form>
+        {% endif %}
+      </article>
+    {% else %}<p>조건에 맞는 신고가 없습니다.</p>{% endfor %}
+  </section>
+  <section>
+    <h2>일반 계정</h2>
+    {% for account in users %}
+      <div>{{ account.name }}{% if account.demo %} (연습){% endif %} · {{ '차단됨' if account.banned else '사용 중' }}
+      <form class="inline" method="post" action="{{ url_for('ban', user_id=account.id) }}">
+        {{ csrf() }}<button name="banned" value="{{ 0 if account.banned else 1 }}">{{ '차단 해제' if account.banned else '차단' }}</button>
+      </form></div>
+    {% else %}<p>등록된 일반 계정이 없습니다.</p>{% endfor %}
+  </section>
+  <section>
+    <h2>연습 데이터</h2>
+    <form action="{{ url_for('demo') }}" method="post">
+      {{ csrf() }}<button name="action" value="seed">연습 계정과 신고 생성</button>
+      <button name="action" value="clear">연습 데이터 정리</button>
+    </form>
+  </section>
+  {% endif %}
+</main>
