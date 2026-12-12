@@ -33,6 +33,10 @@ mini_storage.py를 두 번 실행하면 리스트는 매번 1개이고, JSON과 
 
 ## Render
 
+[배포된 스터디 자료 교환소](https://hujinjun7-wp-week7.onrender.com/)
+
+공개 서비스에서 로그인, 게시, 비로그인 상태의 열람, 작성자 삭제를 확인했습니다. 관리자 화면에서 연습 신고를 검색하고 글을 숨긴 뒤 연습 계정 차단·해제와 데이터 정리도 확인했습니다. 관리 화면은 관리자 계정으로 로그인한 후 상단 메뉴에서 열 수 있습니다.
+
 - Root Directory는 week7입니다.
 - Build Command는 pip install -r requirements.txt 입니다.
 - Start Command는 아래와 같습니다.
@@ -40,7 +44,7 @@ mini_storage.py를 두 번 실행하면 리스트는 매번 1개이고, JSON과 
       flask --app app init-db && flask --app app ensure-admin && gunicorn app:app --bind 0.0.0.0:$PORT
 
 - APP_HTTPS는 1로 설정합니다. SECRET_KEY와 관리자 아이디 및 비밀번호는 Render 환경 변수에 입력합니다.
-- Health Check Path는 /health 입니다. 재배포 후에도 데이터를 보관하는 환경에서는 BOARD_DB를 영구 디스크 내부 경로로 설정합니다.
+- Health Check Path는 /health 입니다. 현재 무료 인스턴스의 SQLite 데이터는 서비스가 재시작되거나 재배포되면 초기화될 수 있습니다. 데이터를 보관하는 환경에서는 BOARD_DB를 영구 디스크 내부 경로로 설정합니다.
 - 제출란에 저장소 주소, 실제 Render 주소, 관리 화면 진입 방법, 제출용 관리자 계정을 적습니다.
 
 ## AI 활용
